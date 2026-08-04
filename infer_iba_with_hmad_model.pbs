@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+#PBS -N iba-ld-hmad-model
+#PBS -l walltime=00:30:00
+#PBS -l select=1:ncpus=4:mem=16gb:ngpus=1
+#PBS -j oe
+
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+source $HOME/miniforge3/etc/profile.d/conda.sh
+conda activate cellpose
+
+INPUT="$EPHEMERAL/tem_images/iBA_Repeat_3"
+MASKS="$EPHEMERAL/tem_masks/iBA_Repeat_3_hmadmodel"
+MODEL="$HOME/cellpose_models/models/hmad_ld_cpsam"
+
+python 02_ld_inference.py \
+  --input-root "$INPUT" \
+  --mask-root  "$MASKS" \
+  --diameter   200 \
+  --pretrained-model "$MODEL"
+
+echo "done — LD masks at $MASKS"

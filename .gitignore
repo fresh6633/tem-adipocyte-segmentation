@@ -1,0 +1,40 @@
+# ---------------------------------------------------------------
+# DATA — never commit. This is unpublished EM data and results.
+# ---------------------------------------------------------------
+*.tif
+*.tiff
+*.png
+*.jpg
+*.xlsx
+*.xls
+*.csv
+*.zip
+*.prism
+*.pt
+*.npy
+*.pkl
+
+# mask / image / model directories
+tem_masks/
+tem_images/
+tem_train*/
+cellpose_models/
+masks/
+data/
+
+# HPC job logs
+*.o[0-9]*
+*.e[0-9]*
+*.out
+*.err
+failed_*.txt
+
+# python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+env/
+
+# macOS
+.DS_Store

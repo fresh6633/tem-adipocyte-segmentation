@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#PBS -N iba-r1-mito-ld
+#PBS -l select=1:ncpus=4:mem=24gb:ngpus=1:gpu_type=L40S
+#PBS -l walltime=01:00:00
+#PBS -j oe
+
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+source $HOME/miniforge3/etc/profile.d/conda.sh
+
+INPUT="$EPHEMERAL/tem_images/iBA_Repeat_1"
+MASKS="$EPHEMERAL/tem_masks/iBA_Repeat_1_stockcpsam"
+
+echo "host: $(hostname)"
+echo "GPU:  $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo none)"
+echo "input images: $(find "$INPUT" -name '*.tif' | wc -l)"
+
+# === MitoNet (mito masks) ===
+echo ">>> MitoNet"
+conda activate mitonet
+python 01_mito_inference.py --input-root "$INPUT" --mask-root "$MASKS" --confidence 0.3 --use-gpu
+conda deactivate
+
+# === Stock cpsam (LD masks) — diameter 200 as used for iBA R2/R3 ===
+echo ">>> Cellpose stock cpsam (LD)"
+conda activate cellpose
+python 02_ld_inference.py --input-root "$INPUT" --mask-root "$MASKS" --diameter 200 --pretrained-model cpsam
+conda deactivate
+
+echo ">>> done — masks at $MASKS"

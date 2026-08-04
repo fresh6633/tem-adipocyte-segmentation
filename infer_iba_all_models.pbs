@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+#PBS -N iba-ld-allmodels
+#PBS -l select=1:ncpus=4:mem=24gb:ngpus=1:gpu_type=L40S
+#PBS -l walltime=02:00:00
+#PBS -j oe
+
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+source $HOME/miniforge3/etc/profile.d/conda.sh
+conda activate cellpose
+
+echo "host: $(hostname)"
+echo "GPU:  $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo none)"
+
+DIAM=200
+# model variants: output-suffix -> pretrained model
+SUFFIXES=(combinedmodel stockcpsam 3repsmodel)
+MODELS=("$HOME/cellpose_models/models/hmad_iba_cpsam" "cpsam" "$HOME/cellpose_models/models/hmad_ld_cpsam_3reps")
+
+for REP in 1 2 3; do
+  INPUT="$EPHEMERAL/tem_images/iBA_Repeat_${REP}"
+  if [ ! -d "$INPUT" ]; then
+    echo ">>> iBA Repeat ${REP}: input NOT found ($INPUT) — skipping repeat"
+    continue
+  fi
+  echo ">>> iBA Repeat ${REP}: $(find "$INPUT" -name '*.tif' | wc -l) images"
+  for i in 0 1 2; do
+    SUF="${SUFFIXES[$i]}"; MODEL="${MODELS[$i]}"
+    OUT="$EPHEMERAL/tem_masks/iBA_Repeat_${REP}_${SUF}"
+    if [ -f "$OUT/ld_counts.csv" ]; then
+      echo "    [skip] ${SUF}: already done ($OUT)"
+      continue
+    fi
+    echo "    [run]  ${SUF}  (model=$MODEL, diam=$DIAM)"
+    python 02_ld_inference.py \
+      --input-root "$INPUT" \
+      --mask-root  "$OUT" \
+      --diameter   "$DIAM" \
+      --pretrained-model "$MODEL"
+  done
+done
+
+echo "done."

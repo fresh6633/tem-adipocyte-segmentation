@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#PBS -N train-hmad-ld-3reps
+#PBS -l walltime=01:30:00
+#PBS -l select=1:ncpus=8:mem=48gb:ngpus=1
+#PBS -j oe
+
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+source $HOME/miniforge3/etc/profile.d/conda.sh
+conda activate cellpose
+
+echo "host: $(hostname)"
+echo "GPU:  $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo none)"
+
+TRAIN="$EPHEMERAL/tem_train_ld_3reps"
+echo "images: $(find "$TRAIN/images" -name '*.tif' | wc -l)   masks: $(find "$TRAIN/masks" -name '*_ld.tif' | wc -l)"
+
+mkdir -p $HOME/cellpose_models
+
+# Flat combined training set (R1+R2+R3 QC'd LD masks, ~97 pairs).
+python 05_train_cellpose_ld.py \
+  --input-root "$TRAIN/images" \
+  --mask-root  "$TRAIN/masks" \
+  --save-path  "$HOME/cellpose_models" \
+  --model-name "hmad_ld_cpsam_3reps" \
+  --n-epochs 150 \
+  --batch-size 4 \
+  --learning-rate 1e-4
+
+echo "done. model: $HOME/cellpose_models/hmad_ld_cpsam_3reps"

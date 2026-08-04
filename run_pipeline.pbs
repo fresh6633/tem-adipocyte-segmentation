@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+#PBS -N tem-seg
+#PBS -l walltime=02:00:00
+#PBS -l select=1:ncpus=8:mem=32gb:ngpus=1
+#PBS -j oe
+#
+# Imperial CX3 PBS Pro submission script.
+# Default GPU type on CX3 is L40S. If you want a specific type:
+#   #PBS -l select=1:ncpus=8:mem=32gb:ngpus=1:gpu_type=L40S
+#
+# Submit with:  qsub run_pipeline.pbs
+# Monitor:      qstat -u $USER
+# Cancel:       qdel <jobid>
+
+set -euo pipefail
+
+# Move to the directory you submitted from (PBS lands you in $HOME otherwise)
+cd "$PBS_O_WORKDIR"
+
+# === Imperial CX3 environment ===
+module load tools/prod
+module load anaconda3/personal     # if you installed your own; otherwise: module load anaconda3
+# Make conda's `activate` work in this non-interactive shell:
+source "$(conda info --base)/etc/profile.d/conda.sh"
+
+# === Paths — edit only if you stored images elsewhere ===
+INPUT_ROOT="$EPHEMERAL/tem_images/HMAD_Repeat_3"
+MASK_ROOT="$EPHEMERAL/tem_masks/HMAD_Repeat_3"
+mkdir -p "$MASK_ROOT"
+
+echo "host:        $(hostname)"
+echo "GPU:         $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo none)"
+echo "INPUT_ROOT:  $INPUT_ROOT"
+echo "MASK_ROOT:   $MASK_ROOT"
+echo "n images:    $(find "$INPUT_ROOT" -name '*.tif' | wc -l)"
+
+# === Stage 1: MitoNet ===
+echo ">>> Stage 1: MitoNet"
+conda activate mitonet
+python 01_mito_inference.py \
+    --input-root "$INPUT_ROOT" \
+    --mask-root  "$MASK_ROOT" \
+    --confidence 0.3 \
+    --use-gpu
+conda deactivate
+
+# === Stage 2: Cellpose LD ===
+echo ">>> Stage 2: Cellpose"
+conda activate cellpose
+python 02_ld_inference.py \
+    --input-root "$INPUT_ROOT" \
+    --mask-root  "$MASK_ROOT" \
+    --diameter   300
+conda deactivate
+
+# === Stage 3: Measurements + contacts ===
+echo ">>> Stage 3: Measurements + contacts"
+conda activate cellpose
+python 03_measure.py \
+    --input-root "$INPUT_ROOT" \
+    --mask-root  "$MASK_ROOT" \
+    --pixel-nm   11.1
+
+# === Stage 4: Aggregate ===
+echo ">>> Stage 4: Aggregate"
+python 04_aggregate.py --mask-root "$MASK_ROOT"
+conda deactivate
+
+echo ">>> done. Outputs at: $MASK_ROOT"

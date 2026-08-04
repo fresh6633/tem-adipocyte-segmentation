@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+#PBS -N iba-merge-r1r2
+#PBS -l select=1:ncpus=4:mem=24gb:ngpus=1:gpu_type=L40S
+#PBS -l walltime=01:30:00
+#PBS -j oe
+
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+source $HOME/miniforge3/etc/profile.d/conda.sh
+conda activate cellpose
+
+echo "host: $(hostname)"
+echo "GPU:  $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo none)"
+
+DIAM=200
+CPSAM="cpsam"
+HMODEL="$HOME/cellpose_models/models/hmad_ld_cpsam_3reps"
+
+for REP in 1 2; do
+  INPUT="$EPHEMERAL/tem_images/iBA_Repeat_${REP}"
+  STOCK="$EPHEMERAL/tem_masks/iBA_Repeat_${REP}_stockcpsam"
+  HMOD="$EPHEMERAL/tem_masks/iBA_Repeat_${REP}_3repsmodel"
+  MERGED="$EPHEMERAL/tem_masks/iBA_Repeat_${REP}_merged"
+
+  if [ ! -d "$INPUT" ]; then
+    echo ">>> iBA Repeat ${REP}: input NOT found ($INPUT) — skipping"; continue
+  fi
+  echo ">>> iBA Repeat ${REP}: $(find "$INPUT" -name '*.tif' | wc -l) images"
+
+  # 1. stock cpsam (the strong iBA detector) -> base
+  if [ -f "$STOCK/ld_counts.csv" ]; then echo "    [skip] stock cpsam already done"; else
+    echo "    [run]  stock cpsam"
+    python 02_ld_inference.py --input-root "$INPUT" --mask-root "$STOCK" --diameter "$DIAM" --pretrained-model "$CPSAM"
+  fi
+
+  # 2. 3-repeat HMAD model -> adds the larger droplets cpsam misses
+  if [ -f "$HMOD/ld_counts.csv" ]; then echo "    [skip] 3reps model already done"; else
+    echo "    [run]  3-repeat HMAD model"
+    python 02_ld_inference.py --input-root "$INPUT" --mask-root "$HMOD" --diameter "$DIAM" --pretrained-model "$HMODEL"
+  fi
+
+  # 3. union: base = stock cpsam, add = 3reps model
+  echo "    [merge] stock (base) + 3reps (add) -> $MERGED"
+  python 08_merge_ld_masks.py \
+    --base-root "$STOCK" --add-root "$HMOD" --out-root "$MERGED" \
+    --dup-overlap 0.3 --min-add-px 50
+done
+
+echo "done."

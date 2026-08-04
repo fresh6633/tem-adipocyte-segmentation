@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+#PBS -N hmad-new-3models
+#PBS -l select=1:ncpus=8:mem=32gb:ngpus=1:gpu_type=L40S
+#PBS -l walltime=02:00:00
+#PBS -j oe
+
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+source $HOME/miniforge3/etc/profile.d/conda.sh
+
+INPUT="$EPHEMERAL/tem_images/HMAD_new"
+STOCK="$EPHEMERAL/tem_masks/HMAD_new_stockcpsam"
+M3REPS="$EPHEMERAL/tem_masks/HMAD_new_3repsmodel"
+MR3="$EPHEMERAL/tem_masks/HMAD_new_r3model"
+MODEL_3REPS="$HOME/cellpose_models/models/hmad_ld_cpsam_3reps"   # trained on QC'd R1+R2+R3
+MODEL_R3="$HOME/cellpose_models/models/hmad_ld_cpsam"            # older, R3-only
+
+echo "host: $(hostname)"
+echo "GPU:  $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo none)"
+echo "input images: $(find "$INPUT" -name '*.tif' | wc -l)"
+ls -lh "$MODEL_3REPS" "$MODEL_R3"
+
+# === MitoNet (mito masks, shared by all three LD runs) ===
+echo ">>> MitoNet"
+conda activate mitonet
+python 01_mito_inference.py --input-root "$INPUT" --mask-root "$STOCK" --confidence 0.3 --use-gpu
+for D in "$M3REPS" "$MR3"; do
+  mkdir -p "$D"
+  rsync -a --include='*/' --include='*_mito.tif' --include='mito_counts.csv' --exclude='*' "$STOCK/" "$D/"
+done
+conda deactivate
+
+# === Cellpose LD: three models, diameter 300 ===
+conda activate cellpose
+echo ">>> 1/3 stock cpsam (original)"
+python 02_ld_inference.py --input-root "$INPUT" --mask-root "$STOCK"  --diameter 300 --pretrained-model cpsam
+echo ">>> 2/3 HMAD 3-repeat model"
+python 02_ld_inference.py --input-root "$INPUT" --mask-root "$M3REPS" --diameter 300 --pretrained-model "$MODEL_3REPS"
+echo ">>> 3/3 HMAD R3-only model"
+python 02_ld_inference.py --input-root "$INPUT" --mask-root "$MR3"    --diameter 300 --pretrained-model "$MODEL_R3"
+conda deactivate
+
+echo ">>> done."
+echo "    original (stock cpsam): $STOCK"
+echo "    HMAD 3-repeat model:    $M3REPS"
+echo "    HMAD R3-only model:     $MR3"

@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+#PBS -N hmad-ld-combinedmodel
+#PBS -l select=1:ncpus=4:mem=24gb:ngpus=1:gpu_type=L40S
+#PBS -l walltime=01:00:00
+#PBS -j oe
+
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+source $HOME/miniforge3/etc/profile.d/conda.sh
+conda activate cellpose
+
+MODEL="$HOME/cellpose_models/models/hmad_iba_cpsam"
+echo "host: $(hostname)"
+echo "GPU:  $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo none)"
+echo "model: $MODEL"; ls -lh "$MODEL"
+
+# LD inference with the combined HMAD+iBA model on each HMAD repeat.
+# HMAD droplets are large -> diameter 300 (same as the HMAD runs).
+for REP in 1 2 3; do
+  INPUT="$EPHEMERAL/tem_images/HMAD_Repeat_${REP}"
+  MASKS="$EPHEMERAL/tem_masks/HMAD_Repeat_${REP}_combinedmodel"
+  if [ -d "$INPUT" ]; then
+    echo ">>> HMAD Repeat ${REP}: $(find "$INPUT" -name '*.tif' | wc -l) images"
+    python 02_ld_inference.py \
+      --input-root "$INPUT" \
+      --mask-root  "$MASKS" \
+      --diameter   300 \
+      --pretrained-model "$MODEL"
+    echo "    -> $MASKS"
+  else
+    echo ">>> HMAD Repeat ${REP}: input not found ($INPUT), skipping"
+  fi
+done
+
+echo "done."

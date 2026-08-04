@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+#PBS -N train-ld-hmad-iba
+#PBS -l walltime=02:30:00
+#PBS -l select=1:ncpus=8:mem=48gb:ngpus=1
+#PBS -j oe
+
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+source $HOME/miniforge3/etc/profile.d/conda.sh
+conda activate cellpose
+
+echo "host: $(hostname)"
+echo "GPU:  $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo none)"
+
+TRAIN="$EPHEMERAL/tem_train_ld_3reps"   # now HMAD (r1/r2/r3) + iBA (iba2/iba3) = 181 pairs
+echo "images: $(find "$TRAIN/images" -name '*.tif' | wc -l)   masks: $(find "$TRAIN/masks" -name '*_ld.tif' | wc -l)"
+
+mkdir -p $HOME/cellpose_models
+
+# Combined HMAD + iBA training set -> one model that handles both cell types.
+python 05_train_cellpose_ld.py \
+  --input-root "$TRAIN/images" \
+  --mask-root  "$TRAIN/masks" \
+  --save-path  "$HOME/cellpose_models" \
+  --model-name "hmad_iba_cpsam" \
+  --n-epochs 150 \
+  --batch-size 4 \
+  --learning-rate 1e-4
+
+echo "done. model: $HOME/cellpose_models/models/hmad_iba_cpsam"

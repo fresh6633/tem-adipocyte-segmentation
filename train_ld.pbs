@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+#PBS -N train-hmad-ld
+#PBS -l walltime=00:45:00
+#PBS -l select=1:ncpus=8:mem=32gb:ngpus=1
+#PBS -j oe
+
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+source $HOME/miniforge3/etc/profile.d/conda.sh
+conda activate cellpose
+
+echo "host: $(hostname)"
+echo "GPU:  $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo none)"
+
+mkdir -p $HOME/cellpose_models
+
+python 05_train_cellpose_ld.py \
+  --input-root "$EPHEMERAL/tem_images/HMAD_Repeat_3" \
+  --mask-root  "$EPHEMERAL/tem_masks/HMAD_Repeat_3_qc" \
+  --save-path  "$HOME/cellpose_models" \
+  --model-name "hmad_ld_cpsam" \
+  --n-epochs 100 \
+  --batch-size 4 \
+  --learning-rate 1e-4
+
+echo "done. model:  $HOME/cellpose_models/hmad_ld_cpsam"

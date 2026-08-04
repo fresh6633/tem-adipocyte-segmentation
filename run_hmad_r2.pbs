@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+#PBS -N hmad-r2-both
+#PBS -l walltime=01:00:00
+#PBS -l select=1:ncpus=8:mem=32gb:ngpus=1
+#PBS -j oe
+
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+source $HOME/miniforge3/etc/profile.d/conda.sh
+
+INPUT="$EPHEMERAL/tem_images/HMAD_Repeat_2"
+MASKS_STOCK="$EPHEMERAL/tem_masks/HMAD_Repeat_2_stockcpsam"
+MASKS_HMAD="$EPHEMERAL/tem_masks/HMAD_Repeat_2_hmadmodel"
+HMAD_MODEL="$HOME/cellpose_models/models/hmad_ld_cpsam"
+
+echo "host: $(hostname)"
+echo "GPU:  $(nvidia-smi --query-gpu=name --format=csv,noheader || echo none)"
+echo "input n images: $(find "$INPUT" -name '*.tif' | wc -l)"
+
+# === MitoNet (shared between both LD model runs) ===
+echo ">>> MitoNet"
+conda activate mitonet
+python 01_mito_inference.py \
+    --input-root "$INPUT" \
+    --mask-root  "$MASKS_STOCK" \
+    --confidence 0.3 \
+    --use-gpu
+# duplicate mito masks to second output dir (cheap copy)
+mkdir -p "$MASKS_HMAD"
+rsync -a --include='*/' --include='*_mito.tif' --include='mito_counts.csv' \
+      --exclude='*' "$MASKS_STOCK/" "$MASKS_HMAD/"
+conda deactivate
+
+# === Cellpose stock cpsam ===
+echo ">>> Cellpose stock cpsam"
+conda activate cellpose
+python 02_ld_inference.py \
+    --input-root "$INPUT" \
+    --mask-root  "$MASKS_STOCK" \
+    --diameter   300
+
+# === Cellpose with HMAD-trained model ===
+echo ">>> Cellpose HMAD-trained"
+python 02_ld_inference.py \
+    --input-root "$INPUT" \
+    --mask-root  "$MASKS_HMAD" \
+    --diameter   300 \
+    --pretrained-model "$HMAD_MODEL"
+
+# === Measurements + aggregation for both ===
+echo ">>> Measurements (stock)"
+python 03_measure.py --input-root "$INPUT" --mask-root "$MASKS_STOCK" --pixel-nm 11.1 --contact-tolerance-nm 70
+python 04_aggregate.py --mask-root "$MASKS_STOCK"
+
+echo ">>> Measurements (HMAD-trained)"
+python 03_measure.py --input-root "$INPUT" --mask-root "$MASKS_HMAD" --pixel-nm 11.1 --contact-tolerance-nm 70
+python 04_aggregate.py --mask-root "$MASKS_HMAD"
+
+conda deactivate
+echo ">>> done. Outputs:"
+echo "    stock:  $MASKS_STOCK"
+echo "    hmad:   $MASKS_HMAD"

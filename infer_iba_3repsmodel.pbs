@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+#PBS -N iba-ld-3repsmodel
+#PBS -l walltime=00:45:00
+#PBS -l select=1:ncpus=4:mem=16gb:ngpus=1
+#PBS -j oe
+
+set -euo pipefail
+cd "$PBS_O_WORKDIR"
+
+source $HOME/miniforge3/etc/profile.d/conda.sh
+conda activate cellpose
+
+MODEL="$HOME/cellpose_models/models/hmad_ld_cpsam_3reps"
+echo "host: $(hostname)"
+echo "GPU:  $(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null || echo none)"
+echo "model: $MODEL"
+ls -lh "$MODEL"
+
+# Run LD inference with the 3-repeat HMAD model on each iBA repeat that exists.
+for REP in 2 3; do
+  INPUT="$EPHEMERAL/tem_images/iBA_Repeat_${REP}"
+  MASKS="$EPHEMERAL/tem_masks/iBA_Repeat_${REP}_3repsmodel"
+  if [ -d "$INPUT" ]; then
+    echo ">>> iBA Repeat ${REP}: $(find "$INPUT" -name '*.tif' | wc -l) images"
+    python 02_ld_inference.py \
+      --input-root "$INPUT" \
+      --mask-root  "$MASKS" \
+      --diameter   200 \
+      --pretrained-model "$MODEL"
+    echo "    -> $MASKS"
+  else
+    echo ">>> iBA Repeat ${REP}: input not found ($INPUT), skipping"
+  fi
+done
+
+echo "done."
