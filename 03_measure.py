@@ -21,7 +21,7 @@ from skimage.morphology import binary_dilation, disk
 from scipy import ndimage as ndi
 
 PIXEL_NM = 11.1                # nm per pixel; ~90 px/µm
-CONTACT_TOLERANCE_NM = 70.0    # LD↔mito within this distance counts as contact
+CONTACT_TOLERANCE_NM = 50.0    # LD↔mito within this distance counts as contact
 
 def measure_objects(mask, label_type, scale_um_per_px):
     """One row per instance with number, area, length, width, perimeter."""

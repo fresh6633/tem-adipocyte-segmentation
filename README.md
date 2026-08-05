@@ -38,7 +38,7 @@ python 01_mito_inference.py --input-root <images> --mask-root <masks> --use-gpu
 python 02_ld_inference.py   --input-root <images> --mask-root <masks> --diameter 300
 
 # manual QC of every mask in napari, then:
-python 03_measure.py   --input-root <images> --mask-root <masks> --contact-tolerance-nm 70
+python 03_measure.py   --input-root <images> --mask-root <masks> --contact-tolerance-nm 50
 python 04_aggregate.py --mask-root <masks>
 python build_iba_xlsx.py --mask-root <masks> --image-root <images> --out summary.xlsx
 ```
@@ -49,7 +49,7 @@ On HPC, submit with `qsub run_hmad_r1.pbs` (edit the paths inside first).
 
 - Mitochondria: MitoNet v1-mini, `confidence 0.3`; objects < 0.04 µm² excluded
 - Lipid droplets: CPSAM — `diameter 300` (hMADS, fine-tuned model) / `200` (iBA, stock)
-- Contacts: 70 nm tolerance (LD–mito), 20 nm (LD–LD)
+- Contacts: 50 nm tolerance (LD–mito), 20 nm (LD–LD)
 - Pixel size read per image from each TIFF's `XResolution` tag
 
 Two conda environments are needed — `empanada` (MitoNet) and `cellpose` have

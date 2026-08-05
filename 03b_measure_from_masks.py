@@ -22,7 +22,7 @@ def main():
                     help="original images, for per-image pixel size from XResolution. "
                          "If omitted, --pixel-nm is used for all images (NOT recommended).")
     ap.add_argument("--pixel-nm", type=float, default=11.1, help="fallback nm/px")
-    ap.add_argument("--contact-tolerance-nm", type=float, default=70.0)
+    ap.add_argument("--contact-tolerance-nm", type=float, default=50.0)
     ap.add_argument("--exclude", nargs="*", default=["_setaside", "_strays", "_spurious"])
     args = ap.parse_args()
     m = load_measure()

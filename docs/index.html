@@ -80,14 +80,14 @@ python 01_mito_inference.py --input-root &lt;images&gt; --mask-root &lt;masks&gt
 python 02_ld_inference.py   --input-root &lt;images&gt; --mask-root &lt;masks&gt; --diameter 300
 
 # manual QC of every mask in napari, then:
-python 03_measure.py   --input-root &lt;images&gt; --mask-root &lt;masks&gt; --contact-tolerance-nm 70
+python 03_measure.py   --input-root &lt;images&gt; --mask-root &lt;masks&gt; --contact-tolerance-nm 50
 python 04_aggregate.py --mask-root &lt;masks&gt;</code></pre>
 
 <h2>Key settings</h2>
 <ul>
   <li>Mitochondria — MitoNet v1-mini, <code>confidence 0.3</code>; objects &lt; 0.04 µm² excluded</li>
   <li>Lipid droplets — CPSAM, <code>diameter 300</code> (hMADS, fine-tuned) / <code>200</code> (iBA, stock)</li>
-  <li>Contacts — 70 nm tolerance (LD–mito), 20 nm (LD–LD)</li>
+  <li>Contacts — 50 nm tolerance (LD–mito), 20 nm (LD–LD)</li>
   <li>Pixel size read per image from each TIFF's <code>XResolution</code> tag</li>
 </ul>
 <p>Every mask is manually curated in napari before measurement. Two conda environments
